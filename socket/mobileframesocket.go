@@ -105,6 +105,7 @@ func (fs *FrameSocket) readPumpMobile(conn net.Conn, ctx context.Context) {
 			fs.processData(data)
 		}
 		if err != nil {
+			fs.log.Debugf("Frame mobile read pump stopped %p: err=%v closed=%v ctxErr=%v", fs, err, fs.closed.Load(), ctx.Err())
 			if !fs.closed.Load() && !errors.Is(ctx.Err(), context.Canceled) && !errors.Is(err, io.EOF) {
 				fs.log.Errorf("Error reading from mobile socket: %v", err)
 			}

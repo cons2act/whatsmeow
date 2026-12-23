@@ -64,6 +64,7 @@ func (cli *Client) keepAliveLoop(ctx, connCtx context.Context) {
 func (cli *Client) sendKeepAlive(ctx context.Context) (isSuccess, shouldContinue bool) {
 	id := cli.generateRequestID()
 	cli.lastKeepAliveID.Store(&id)
+	cli.Log.Debugf("Sending keepalive ping %s", id)
 	respCh, err := cli.sendIQAsync(ctx, infoQuery{
 		Namespace: "w:p",
 		Type:      "get",
@@ -71,6 +72,7 @@ func (cli *Client) sendKeepAlive(ctx context.Context) (isSuccess, shouldContinue
 		ID:        id,
 	})
 	if ctx.Err() != nil {
+		cli.Log.Debugf("Keepalive ping %s aborted: %v", id, ctx.Err())
 		return false, false
 	} else if err != nil {
 		cli.Log.Warnf("Failed to send keepalive: %v", err)
@@ -79,11 +81,13 @@ func (cli *Client) sendKeepAlive(ctx context.Context) (isSuccess, shouldContinue
 	select {
 	case <-respCh:
 		// All good
+		cli.Log.Debugf("Keepalive ping %s got response", id)
 		return true, true
 	case <-time.After(KeepAliveResponseDeadline):
 		cli.Log.Warnf("Keepalive timed out")
 		return false, true
 	case <-ctx.Done():
+		cli.Log.Debugf("Keepalive ping %s canceled: %v", id, ctx.Err())
 		return false, false
 	}
 }
