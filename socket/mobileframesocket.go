@@ -100,7 +100,9 @@ func (fs *FrameSocket) readPumpMobile(conn net.Conn, ctx context.Context) {
 	for {
 		n, err := conn.Read(buffer)
 		if n > 0 {
-			fs.processData(buffer[:n])
+			data := make([]byte, n)
+			copy(data, buffer[:n])
+			fs.processData(data)
 		}
 		if err != nil {
 			if !fs.closed.Load() && !errors.Is(ctx.Err(), context.Canceled) && !errors.Is(err, io.EOF) {
