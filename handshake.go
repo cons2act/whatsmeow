@@ -87,6 +87,10 @@ func (cli *Client) doHandshake(fs *socket.FrameSocket, ephemeralKP keys.KeyPair)
 	certDecrypted, err := nh.Decrypt(certificateCiphertext)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decrypt noise certificate ciphertext: %w", err)
+	} else if cli.UseMobileTransport {
+		if err = verifyMobileServerCert(certDecrypted, staticDecrypted); err != nil {
+			return nil, fmt.Errorf("failed to verify server cert: %w", err)
+		}
 	} else if err = verifyServerCert(certDecrypted, staticDecrypted); err != nil {
 		return nil, fmt.Errorf("failed to verify server cert: %w", err)
 	}

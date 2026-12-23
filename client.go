@@ -77,7 +77,10 @@ type Client struct {
 	expectedDisconnect    *exsync.Event
 	forceAutoReconnect    atomic.Bool
 	EnableAutoReconnect   bool
+	UseMobileTransport    bool
 	InitialAutoReconnect  bool
+	// SetMobileTransport switches the connection to the primary-device TCP endpoint instead of the web websocket.
+	// Web/companion connections keep using the default false value.
 	LastSuccessfulConnect time.Time
 	AutoReconnectErrors   int
 	// AutoReconnectHook is called when auto-reconnection fails. If the function returns false,
@@ -388,6 +391,10 @@ type Proxy = func(*http.Request) (*url.URL, error)
 //			return mediaProxyURL, nil
 //		}
 //	})
+func (cli *Client) SetMobileTransport(enabled bool) {
+	cli.UseMobileTransport = enabled
+}
+
 func (cli *Client) SetProxy(proxy Proxy, opts ...SetProxyOptions) {
 	var opt SetProxyOptions
 	if len(opts) > 0 {
@@ -592,20 +599,40 @@ func (cli *Client) unlockedConnect(ctx context.Context) error {
 	if cli.Store.ID == nil {
 		client = cli.preLoginHTTP
 	}
-	fs := socket.NewFrameSocket(cli.Log.Sub("Socket"), client)
-	if userAgent := cli.getUserAgent(); userAgent != "" {
-		fs.HTTPHeaders.Set("User-Agent", userAgent)
-	}
-	if cli.MessengerConfig != nil {
-		fs.URL = cli.MessengerConfig.WebsocketURL
-		fs.HTTPHeaders.Set("Origin", cli.MessengerConfig.BaseURL)
+	var fs *socket.FrameSocket
+	if cli.UseMobileTransport {
+		fs = socket.NewMobileFrameSocket(cli.Log.Sub("Socket"))
+	} else {
+		fs = socket.NewFrameSocket(cli.Log.Sub("Socket"), client)
+		if userAgent := cli.getUserAgent(); userAgent != "" {
+			fs.HTTPHeaders.Set("User-Agent", userAgent)
+		}
+		if cli.MessengerConfig != nil {
+			fs.URL = cli.MessengerConfig.WebsocketURL
+			fs.HTTPHeaders.Set("Origin", cli.MessengerConfig.BaseURL)
+		}
+		maps.Copy(fs.HTTPHeaders, cli.WebSocketHeaders)
 	}
 	var queue chan *waBinary.Node
-	maps.Copy(fs.HTTPHeaders, cli.WebSocketHeaders)
-	if err := fs.Connect(ctx); err != nil {
+	var err error
+	if cli.UseMobileTransport {
+		dial := func(ctx context.Context) (net.Conn, error) {
+			transport, _ := client.Transport.(*http.Transport)
+			if transport != nil && transport.DialContext != nil {
+				return transport.DialContext(ctx, "tcp", socket.MobileAddress)
+			}
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "tcp", socket.MobileAddress)
+		}
+		if err := fs.ConnectMobile(ctx, dial); err != nil {
+			fs.Close(0)
+			return err
+		}
+	} else if err := fs.Connect(ctx); err != nil {
 		fs.Close(0)
 		return err
-	} else if queue, err = cli.doHandshake(fs, *keys.NewKeyPair()); err != nil {
+	}
+	if queue, err = cli.doHandshake(fs, *keys.NewKeyPair()); err != nil {
 		fs.Close(0)
 		return fmt.Errorf("noise handshake failed: %w", err)
 	}

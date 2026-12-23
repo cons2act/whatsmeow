@@ -24,6 +24,7 @@ type FrameSocket struct {
 	cancelCtx context.Context
 	cancel    context.CancelFunc
 	conn      atomic.Pointer[websocket.Conn]
+	rawConn   atomic.Pointer[tcpConnBox]
 	log       waLog.Logger
 	lock      sync.Mutex
 
@@ -60,7 +61,7 @@ func NewFrameSocket(log waLog.Logger, client *http.Client) *FrameSocket {
 }
 
 func (fs *FrameSocket) IsConnected() bool {
-	return fs.conn.Load() != nil
+	return fs.conn.Load() != nil || fs.rawConn.Load() != nil
 }
 
 func (fs *FrameSocket) Close(code websocket.StatusCode) {
@@ -68,21 +69,26 @@ func (fs *FrameSocket) Close(code websocket.StatusCode) {
 	defer fs.lock.Unlock()
 
 	conn := fs.conn.Swap(nil)
-	if conn == nil {
+	raw := fs.rawConn.Swap(nil)
+	if conn == nil && raw == nil {
 		return
 	}
 
 	fs.closed.Store(true)
-	if code > 0 {
-		err := conn.Close(code, "")
-		if err != nil {
-			fs.log.Warnf("Error sending close to websocket: %v", err)
+	if conn != nil {
+		if code > 0 {
+			err := conn.Close(code, "")
+			if err != nil {
+				fs.log.Warnf("Error sending close to websocket: %v", err)
+			}
+		} else {
+			err := conn.CloseNow()
+			if err != nil {
+				fs.log.Debugf("Error force closing websocket: %v", err)
+			}
 		}
-	} else {
-		err := conn.CloseNow()
-		if err != nil {
-			fs.log.Debugf("Error force closing websocket: %v", err)
-		}
+	} else if raw != nil {
+		fs.closeMobile(raw)
 	}
 	fs.cancel()
 	fs.cancel = nil
@@ -122,6 +128,9 @@ func (fs *FrameSocket) Context() context.Context {
 }
 
 func (fs *FrameSocket) SendFrame(data []byte) error {
+	if fs.rawConn.Load() != nil {
+		return fs.sendMobileFrame(data)
+	}
 	conn := fs.conn.Load()
 	if conn == nil {
 		return ErrSocketClosed
