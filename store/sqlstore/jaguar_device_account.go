@@ -5,22 +5,22 @@ import (
 	"go.mau.fi/whatsmeow/store"
 )
 
-// jaguarFillDeviceAccount 主设备没有配对身份记录，入库前补齐空的身份字段，避免解引用空指针。
-// 副设备已有身份时，只补齐缺失字段，已有内容不动。
+// jaguarFillDeviceAccount 主设备没有配对身份记录，入库前补齐满足本表约束的默认值。
+// 副设备已有合法身份时保持原样。
 func jaguarFillDeviceAccount(device *store.Device) {
 	if device.Account == nil {
 		device.Account = &waAdv.ADVSignedDeviceIdentity{}
 	}
-	if device.Account.Details == nil {
-		device.Account.Details = []byte{}
+	if len(device.Account.Details) == 0 {
+		device.Account.Details = []byte{0}
 	}
-	if device.Account.AccountSignature == nil {
-		device.Account.AccountSignature = []byte{}
+	if len(device.Account.AccountSignature) != 64 {
+		device.Account.AccountSignature = make([]byte, 64)
 	}
-	if device.Account.AccountSignatureKey == nil {
-		device.Account.AccountSignatureKey = []byte{}
+	if len(device.Account.AccountSignatureKey) != 32 {
+		device.Account.AccountSignatureKey = make([]byte, 32)
 	}
-	if device.Account.DeviceSignature == nil {
-		device.Account.DeviceSignature = []byte{}
+	if len(device.Account.DeviceSignature) != 64 {
+		device.Account.DeviceSignature = make([]byte, 64)
 	}
 }
