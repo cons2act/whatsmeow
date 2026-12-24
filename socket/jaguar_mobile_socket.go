@@ -67,6 +67,9 @@ func (fs *FrameSocket) sendMobileFrame(data []byte) error {
 		return fmt.Errorf("%w (got %d bytes, max %d bytes)", ErrFrameTooLarge, len(data), FrameMaxSize)
 	}
 
+	raw.mu.Lock()
+	defer raw.mu.Unlock()
+
 	headerLength := len(fs.Header)
 	wholeFrame := make([]byte, headerLength+FrameLengthSize+dataLength)
 	if headerLength > 0 {
@@ -78,8 +81,6 @@ func (fs *FrameSocket) sendMobileFrame(data []byte) error {
 	wholeFrame[headerLength+2] = byte(dataLength)
 	copy(wholeFrame[headerLength+FrameLengthSize:], data)
 
-	raw.mu.Lock()
-	defer raw.mu.Unlock()
 	for len(wholeFrame) > 0 {
 		n, err := raw.conn.Write(wholeFrame)
 		if err != nil {
