@@ -1094,7 +1094,7 @@ func (cli *Client) preparePeerMessageNode(
 			"appdata": "default",
 		},
 	}, *encrypted}
-	if isPreKey && cli.MessengerConfig == nil {
+	if isPreKey && cli.MessengerConfig == nil && !cli.UseMobileTransport {
 		content = append(content, cli.makeDeviceIdentityNode())
 	}
 	return &waBinary.Node{
@@ -1431,7 +1431,7 @@ func (cli *Client) encryptMessageForDevice(
 	}
 	maps.Copy(encAttrs, extraAttrs)
 
-	includeDeviceIdentity := encAttrs["type"] == "pkmsg" && cli.MessengerConfig == nil
+	includeDeviceIdentity := encAttrs["type"] == "pkmsg" && cli.MessengerConfig == nil && !cli.UseMobileTransport
 	return &waBinary.Node{
 		Tag:     "enc",
 		Attrs:   encAttrs,
