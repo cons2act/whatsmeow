@@ -23,6 +23,9 @@ func shouldSendCsToken(jid types.JID) bool {
 
 // derives a cstoken for the given JID using HMAC-SHA256(nctSalt, recipientLID).
 func (cli *Client) generateCsToken(ctx context.Context, jid types.JID) []byte {
+	if jaguarSkipCsToken() {
+		return nil
+	}
 	if !shouldSendCsToken(jid) {
 		return nil
 	}
