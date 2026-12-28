@@ -338,7 +338,7 @@ func (cli *Client) SendMessage(ctx context.Context, to types.JID, message *waE2E
 		}
 	} else if to.Server == types.BotServer {
 		ownID = cli.getOwnLID()
-	} else if to.Server == types.DefaultUserServer && !req.Peer {
+	} else if to.Server == types.DefaultUserServer && !req.Peer && !cli.jaguarSendByPhone(ctx, to) {
 		start := time.Now()
 		var toLID types.JID
 		toLID, err = cli.Store.LIDs.GetLIDForPN(ctx, to)
@@ -907,7 +907,7 @@ func (cli *Client) sendDM(
 			Tag:     "tctoken",
 			Content: tcTokenBytes,
 		})
-	} else if csToken := cli.generateCsToken(ctx, to); len(csToken) > 0 {
+	} else if csToken := cli.jaguarCsTokenForSend(ctx, to); len(csToken) > 0 {
 		node.Content = append(node.GetChildren(), waBinary.Node{
 			Tag:     "cstoken",
 			Content: csToken,
@@ -923,7 +923,7 @@ func (cli *Client) sendDM(
 
 	storageJID := cli.resolveTCTokenStorageLID(ctx, to)
 	if shouldSendTCTokenInChatAction(to) && shouldSendNewTCToken(cli.getTCTokenSenderTS(storageJID)) {
-		go cli.issuePrivacyTokenAndSave(storageJID, time.Now())
+		go cli.jaguarIssuePrivacyTokenAndSave(storageJID, time.Now())
 	}
 
 	return phash, data, nil
