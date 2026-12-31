@@ -913,6 +913,7 @@ func (cli *Client) sendDM(
 			Content: csToken,
 		})
 	}
+	cli.jaguarAppendColdPrivacyToken(node, tcTokenBytes)
 
 	start = time.Now()
 	data, err := cli.sendNodeAndGetData(ctx, *node)

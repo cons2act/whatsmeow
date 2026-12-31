@@ -32,9 +32,6 @@ func (cli *Client) jaguarSendByPhone(ctx context.Context, to types.JID) bool {
 }
 
 func (cli *Client) jaguarCsTokenForSend(ctx context.Context, to types.JID) []byte {
-	if to.Server != types.HiddenUserServer {
-		return nil
-	}
 	return cli.generateCsToken(ctx, to)
 }
 
